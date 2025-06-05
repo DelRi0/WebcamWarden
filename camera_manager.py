@@ -5,6 +5,7 @@ import numpy as np
 from datetime import datetime
 import os
 import tempfile
+from demo_camera import DemoVideoCapture
 
 class CameraManager:
     def __init__(self):
@@ -66,8 +67,13 @@ class CameraManager:
     def test_connection(self, url):
         """Test camera connection"""
         try:
-            cap = cv2.VideoCapture(url)
+            if url == "demo://camera":
+                cap = DemoVideoCapture(url)
+            else:
+                cap = cv2.VideoCapture(url)
+                
             if not cap.isOpened():
+                cap.release()
                 return False
             
             ret, frame = cap.read()

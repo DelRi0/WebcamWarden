@@ -31,25 +31,86 @@ class ObjectDetector:
                 "toothbrush"
             ]
             
-            # Try to download YOLO weights if not present
-            self._download_yolo_files()
+            # Try to use a more compatible YOLO model
+            try:
+                # Try YOLOv4-tiny first (smaller and more compatible)
+                self._download_yolo_tiny_files()
+                
+                weights_path = "yolov4-tiny.weights"
+                config_path = "yolov4-tiny.cfg"
+                
+                if os.path.exists(weights_path) and os.path.exists(config_path):
+                    self.net = cv2.dnn.readNet(weights_path, config_path)
+                    layer_names = self.net.getLayerNames()
+                    unconnected = self.net.getUnconnectedOutLayers()
+                    if isinstance(unconnected, np.ndarray):
+                        if unconnected.ndim == 2:
+                            self.output_layers = [layer_names[i[0] - 1] for i in unconnected]
+                        else:
+                            self.output_layers = [layer_names[i - 1] for i in unconnected]
+                    else:
+                        self.output_layers = [layer_names[i - 1] for i in unconnected]
+                    print("YOLOv4-tiny model loaded successfully")
+                    return
+            except Exception as e:
+                print(f"YOLOv4-tiny loading failed: {e}")
             
-            # Load YOLO
-            weights_path = "yolov3.weights"
-            config_path = "yolov3.cfg"
+            # Fallback: try to use built-in Haar cascades for face detection
+            try:
+                import pkg_resources
+                haar_face = pkg_resources.resource_filename('cv2', 'data/haarcascade_frontalface_default.xml')
+                haar_eye = pkg_resources.resource_filename('cv2', 'data/haarcascade_eye.xml')
+                
+                self.face_cascade = cv2.CascadeClassifier(haar_face)
+                self.eye_cascade = cv2.CascadeClassifier(haar_eye)
+                
+                if not self.face_cascade.empty():
+                    print("Using Haar cascade classifiers for object detection")
+                    self.net = "haar"  # Flag to use Haar cascades
+                    return
+                else:
+                    raise Exception("Haar cascade files not loaded properly")
+            except Exception as e:
+                print(f"Haar cascade loading failed: {e}")
             
-            if os.path.exists(weights_path) and os.path.exists(config_path):
-                self.net = cv2.dnn.readNet(weights_path, config_path)
-                layer_names = self.net.getLayerNames()
-                self.output_layers = [layer_names[i[0] - 1] for i in self.net.getUnconnectedOutLayers()]
-                print("YOLO model loaded successfully")
-            else:
-                print("YOLO files not found, using basic detection")
-                self.net = None
+            # Final fallback: basic contour detection
+            print("Using basic contour detection")
+            self.net = None
                 
         except Exception as e:
-            print(f"Error loading YOLO model: {e}")
+            print(f"Error loading any detection model: {e}")
             self.net = None
+    
+    def _download_yolo_tiny_files(self):
+        """Download YOLOv4-tiny config and weights files"""
+        try:
+            config_url = "https://raw.githubusercontent.com/AlexeyAB/darknet/master/cfg/yolov4-tiny.cfg"
+            weights_url = "https://github.com/AlexeyAB/darknet/releases/download/darknet_yolo_v4_pre/yolov4-tiny.weights"
+            
+            if not os.path.exists("yolov4-tiny.cfg"):
+                print("Downloading YOLOv4-tiny config...")
+                response = requests.get(config_url)
+                with open("yolov4-tiny.cfg", "wb") as f:
+                    f.write(response.content)
+            
+            if not os.path.exists("yolov4-tiny.weights"):
+                print("Downloading YOLOv4-tiny weights...")
+                response = requests.get(weights_url, stream=True)
+                total_size = int(response.headers.get('content-length', 0))
+                
+                with open("yolov4-tiny.weights", "wb") as f:
+                    downloaded = 0
+                    for chunk in response.iter_content(chunk_size=8192):
+                        if chunk:
+                            f.write(chunk)
+                            downloaded += len(chunk)
+                            if total_size > 0:
+                                percent = (downloaded / total_size) * 100
+                                print(f"Downloaded {percent:.1f}%", end='\r')
+                print("\nYOLOv4-tiny weights downloaded successfully")
+                
+        except Exception as e:
+            print(f"Error downloading YOLOv4-tiny files: {e}")
     
     def _download_yolo_files(self):
         """Download YOLO config and weights files"""
@@ -91,51 +152,63 @@ class ObjectDetector:
                 # Fallback to basic detection using background subtraction
                 return self._basic_object_detection(frame, camera_name)
             
-            height, width, channels = frame.shape
+            elif self.net == "haar":
+                # Use Haar cascade classifiers
+                return self._haar_detection(frame, camera_name)
             
-            # Prepare frame for YOLO
-            blob = cv2.dnn.blobFromImage(frame, 0.00392, (416, 416), (0, 0, 0), True, crop=False)
-            self.net.setInput(blob)
-            outputs = self.net.forward(self.output_layers)
-            
-            # Process detections
-            boxes = []
-            confidences = []
-            class_ids = []
-            
-            for output in outputs:
-                for detection in output:
-                    scores = detection[5:]
-                    class_id = np.argmax(scores)
-                    confidence = scores[class_id]
-                    
-                    if confidence > confidence_threshold:
-                        center_x = int(detection[0] * width)
-                        center_y = int(detection[1] * height)
-                        w = int(detection[2] * width)
-                        h = int(detection[3] * height)
+            else:
+                # Use YOLO detection
+                height, width, channels = frame.shape
+                
+                # Prepare frame for YOLO
+                blob = cv2.dnn.blobFromImage(frame, 0.00392, (416, 416), (0, 0, 0), True, crop=False)
+                self.net.setInput(blob)
+                outputs = self.net.forward(self.output_layers)
+                
+                # Process detections
+                boxes = []
+                confidences = []
+                class_ids = []
+                
+                for output in outputs:
+                    for detection in output:
+                        scores = detection[5:]
+                        class_id = np.argmax(scores)
+                        confidence = scores[class_id]
                         
-                        x = int(center_x - w / 2)
-                        y = int(center_y - h / 2)
-                        
-                        boxes.append([x, y, w, h])
-                        confidences.append(float(confidence))
-                        class_ids.append(class_id)
-            
-            # Apply non-maximum suppression
-            indexes = cv2.dnn.NMSBoxes(boxes, confidences, confidence_threshold, 0.4)
-            
-            if len(indexes) > 0:
-                for i in indexes.flatten():
-                    x, y, w, h = boxes[i]
-                    class_name = self.classes[class_ids[i]] if class_ids[i] < len(self.classes) else "unknown"
+                        if confidence > confidence_threshold:
+                            center_x = int(detection[0] * width)
+                            center_y = int(detection[1] * height)
+                            w = int(detection[2] * width)
+                            h = int(detection[3] * height)
+                            
+                            x = int(center_x - w / 2)
+                            y = int(center_y - h / 2)
+                            
+                            boxes.append([x, y, w, h])
+                            confidences.append(float(confidence))
+                            class_ids.append(class_id)
+                
+                # Apply non-maximum suppression
+                if len(boxes) > 0:
+                    indexes = cv2.dnn.NMSBoxes(boxes, confidences, confidence_threshold, 0.4)
                     
-                    detections.append({
-                        'class': class_name,
-                        'confidence': confidences[i],
-                        'bbox': (x, y, w, h),
-                        'timestamp': datetime.now()
-                    })
+                    if len(indexes) > 0:
+                        # Handle different OpenCV versions
+                        if isinstance(indexes, np.ndarray):
+                            if indexes.ndim == 2:
+                                indexes = indexes.flatten()
+                        
+                        for i in indexes:
+                            x, y, w, h = boxes[i]
+                            class_name = self.classes[class_ids[i]] if class_ids[i] < len(self.classes) else "unknown"
+                            
+                            detections.append({
+                                'class': class_name,
+                                'confidence': confidences[i],
+                                'bbox': (x, y, w, h),
+                                'timestamp': datetime.now()
+                            })
             
             # Store recent detections
             self.recent_detections[camera_name] = [
@@ -148,7 +221,7 @@ class ObjectDetector:
             
         except Exception as e:
             print(f"Error in object detection: {e}")
-            return []
+            return self._basic_object_detection(frame, camera_name)
     
     def _basic_object_detection(self, frame, camera_name):
         """Basic object detection using contours (fallback)"""
@@ -179,6 +252,29 @@ class ObjectDetector:
             
         except Exception as e:
             print(f"Error in basic object detection: {e}")
+            return []
+    
+    def _haar_detection(self, frame, camera_name):
+        """Haar cascade detection for faces and people"""
+        try:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            detections = []
+            
+            # Detect faces
+            if hasattr(self, 'face_cascade'):
+                faces = self.face_cascade.detectMultiScale(gray, 1.1, 4)
+                for (x, y, w, h) in faces:
+                    detections.append({
+                        'class': 'person',
+                        'confidence': 0.8,
+                        'bbox': (x, y, w, h),
+                        'timestamp': datetime.now()
+                    })
+            
+            return detections
+            
+        except Exception as e:
+            print(f"Error in Haar detection: {e}")
             return []
     
     def draw_detections(self, frame, detections):
