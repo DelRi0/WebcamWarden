@@ -101,10 +101,12 @@ class CameraManager:
         """Start camera capture thread"""
         def capture_loop():
             url = self.cameras[name]['url']
-            cap = cv2.VideoCapture(url)
-            
-            # Set buffer size to reduce latency
-            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            if url == "demo://camera":
+                cap = DemoVideoCapture(url)
+            else:
+                cap = cv2.VideoCapture(url)
+                # Set buffer size to reduce latency
+                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             
             self.cameras[name]['cap'] = cap
             

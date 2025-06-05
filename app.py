@@ -46,6 +46,18 @@ with st.sidebar:
         camera_name = st.text_input("Camera Name", placeholder="e.g., Front Door")
         camera_url = st.text_input("Camera URL", placeholder="rtsp://user:pass@ip:port/stream or http://ip:port/video")
         
+        # Demo camera option
+        if st.button("Add Demo Camera", type="secondary"):
+            demo_name = "Demo Camera"
+            counter = 1
+            while demo_name in st.session_state.camera_manager.cameras:
+                demo_name = f"Demo Camera {counter}"
+                counter += 1
+            
+            if st.session_state.camera_manager.add_camera(demo_name, "demo://camera"):
+                st.success(f"Demo camera '{demo_name}' added successfully!")
+                st.rerun()
+        
         col1, col2 = st.columns(2)
         with col1:
             if st.button("Add Camera", type="primary"):
