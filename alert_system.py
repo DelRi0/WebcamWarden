@@ -1,6 +1,7 @@
 import time
 from datetime import datetime, timedelta
 from collections import defaultdict
+from database import db_manager
 
 class AlertSystem:
     def __init__(self):
@@ -35,6 +36,16 @@ class AlertSystem:
             
             # Increment alert count
             self.alert_counts[alert_key] += 1
+            
+            # Log alert to database
+            severity = "warning" if alert_type == "motion" else "info"
+            db_manager.log_alert(
+                camera_name=camera_name,
+                alert_type=alert_type,
+                message=message,
+                severity=severity,
+                extra_data={'cooldown': cooldown}
+            )
             
             # Here you could add additional alert mechanisms:
             # - Email notifications

@@ -3,6 +3,7 @@ import numpy as np
 from datetime import datetime, timedelta
 import requests
 import os
+from database import db_manager
 
 class ObjectDetector:
     def __init__(self):
@@ -210,12 +211,23 @@ class ObjectDetector:
                                 'timestamp': datetime.now()
                             })
             
-            # Store recent detections
+            # Store recent detections in memory
             self.recent_detections[camera_name] = [
                 d for d in self.recent_detections.get(camera_name, [])
                 if datetime.now() - d['timestamp'] < timedelta(minutes=5)
             ]
             self.recent_detections[camera_name].extend(detections)
+            
+            # Store detections in database
+            for detection in detections:
+                db_manager.log_detection(
+                    camera_name=camera_name,
+                    detection_type="object",
+                    object_class=detection['class'],
+                    confidence=detection['confidence'],
+                    bbox=detection['bbox'],
+                    extra_data={'algorithm': 'yolo' if self.net and self.net != "haar" else 'haar' if self.net == "haar" else 'basic'}
+                )
             
             return detections
             

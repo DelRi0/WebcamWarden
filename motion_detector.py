@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 from datetime import datetime, timedelta
+from database import db_manager
 
 class MotionDetector:
     def __init__(self):
@@ -60,6 +61,15 @@ class MotionDetector:
             
             if motion_detected:
                 self.motion_history[camera_name].append(current_time)
+                
+                # Log motion detection to database
+                for x, y, w, h in motion_areas:
+                    db_manager.log_detection(
+                        camera_name=camera_name,
+                        detection_type="motion",
+                        bbox=(x, y, w, h),
+                        extra_data={'sensitivity': sensitivity, 'area': w * h}
+                    )
             
             # Store motion areas for drawing
             if not hasattr(self, 'motion_areas'):

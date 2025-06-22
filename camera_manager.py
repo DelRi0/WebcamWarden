@@ -6,6 +6,7 @@ from datetime import datetime
 import os
 import tempfile
 from demo_camera import DemoVideoCapture
+from database import db_manager
 
 class CameraManager:
     def __init__(self):
@@ -20,6 +21,7 @@ class CameraManager:
         try:
             # Test connection first
             if not self.test_connection(url):
+                db_manager.log_system_event("error", f"Failed to connect to camera {name}", "camera_manager", {"url": url})
                 return False
                 
             self.cameras[name] = {
@@ -32,12 +34,17 @@ class CameraManager:
             self.connection_status[name] = False
             self.frame_buffers[name] = None
             
+            # Add camera to database
+            db_manager.add_camera(name, url)
+            db_manager.log_system_event("info", f"Camera {name} added successfully", "camera_manager", {"url": url})
+            
             # Start camera thread
             self._start_camera_thread(name)
             
             return True
             
         except Exception as e:
+            db_manager.log_system_event("error", f"Error adding camera {name}: {e}", "camera_manager")
             print(f"Error adding camera {name}: {e}")
             return False
     
@@ -56,6 +63,10 @@ class CameraManager:
             # Release camera
             if self.cameras[name]['cap']:
                 self.cameras[name]['cap'].release()
+            
+            # Remove from database
+            db_manager.remove_camera(name)
+            db_manager.log_system_event("info", f"Camera {name} removed", "camera_manager")
             
             # Clean up
             del self.cameras[name]
@@ -118,8 +129,13 @@ class CameraManager:
                         self.cameras[name]['last_frame'] = frame.copy()
                         self.cameras[name]['last_update'] = datetime.now()
                         self.frame_buffers[name] = frame.copy()
+                        
+                        if not self.connection_status[name]:  # Status changed to connected
+                            db_manager.update_camera_status(name, "connected", datetime.now())
                         self.connection_status[name] = True
                     else:
+                        if self.connection_status[name]:  # Status changed to disconnected
+                            db_manager.update_camera_status(name, "disconnected")
                         self.connection_status[name] = False
                         time.sleep(1)  # Wait before retry
                         
@@ -157,7 +173,7 @@ class CameraManager:
                 filepath = os.path.join(temp_dir, filename)
                 
                 height, width = frame.shape[:2]
-                fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+                fourcc = cv2.VideoWriter.fourcc(*'mp4v')
                 
                 self.recording_writers[name] = cv2.VideoWriter(
                     filepath, fourcc, 20.0, (width, height)
