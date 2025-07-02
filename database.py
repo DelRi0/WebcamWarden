@@ -13,8 +13,13 @@ Base = declarative_base()
 def get_database_engine():
     """Get database engine with lazy initialization"""
     DATABASE_URL = os.getenv('DATABASE_URL')
-    if not DATABASE_URL:
-        raise ValueError("DATABASE_URL environment variable is not set")
+    
+    # Check if the DATABASE_URL contains the disabled endpoint and force SQLite fallback
+    if not DATABASE_URL or "ep-super-violet-a6ndyqft.us-west-2.aws.neon.tech" in DATABASE_URL:
+        # Use SQLite as fallback for local development
+        DATABASE_URL = "sqlite:///./monitoring.db"
+        print("Using SQLite fallback database")
+    
     return create_engine(DATABASE_URL)
 
 # Database Models
