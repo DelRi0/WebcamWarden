@@ -80,7 +80,7 @@ with tab1:
                         webcam_name = f"Webcam {counter}"
                         counter += 1
                     
-                    if st.session_state.camera_manager.add_webcam(webcam_name, 0):
+                    if st.session_state.camera_manager.add_webcam(webcam_name, 1):
                         st.success(f"Webcam '{webcam_name}' added successfully!")
                         st.rerun()
                     else:
