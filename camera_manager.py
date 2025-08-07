@@ -80,6 +80,8 @@ class CameraManager:
         try:
             if url == "demo://camera":
                 cap = DemoVideoCapture(url)
+            elif url == "webcam://0" or url == "0":
+                cap = cv2.VideoCapture(0)
             else:
                 cap = cv2.VideoCapture(url)
                 
@@ -114,6 +116,10 @@ class CameraManager:
             url = self.cameras[name]['url']
             if url == "demo://camera":
                 cap = DemoVideoCapture(url)
+            elif url == "webcam://0" or url == "0":
+                cap = cv2.VideoCapture(0)
+                # Set buffer size to reduce latency
+                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             else:
                 cap = cv2.VideoCapture(url)
                 # Set buffer size to reduce latency
@@ -189,3 +195,8 @@ class CameraManager:
         if name in self.recording_writers:
             self.recording_writers[name].release()
             del self.recording_writers[name]
+    
+    def add_webcam(self, name="Webcam", device_id=0):
+        """Add a webcam using cv2.VideoCapture(device_id)"""
+        webcam_url = f"webcam://{device_id}"
+        return self.add_camera(name, webcam_url)

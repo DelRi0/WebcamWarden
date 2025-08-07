@@ -57,17 +57,34 @@ with tab1:
             camera_name = st.text_input("Camera Name", placeholder="e.g., Front Door")
             camera_url = st.text_input("Camera URL", placeholder="rtsp://user:pass@ip:port/stream or http://ip:port/video")
             
-            # Demo camera option
-            if st.button("Add Demo Camera", type="secondary"):
-                demo_name = "Demo Camera"
-                counter = 1
-                while demo_name in st.session_state.camera_manager.cameras:
-                    demo_name = f"Demo Camera {counter}"
-                    counter += 1
-                
-                if st.session_state.camera_manager.add_camera(demo_name, "demo://camera"):
-                    st.success(f"Demo camera '{demo_name}' added successfully!")
-                    st.rerun()
+            # Demo and webcam options
+            col_demo, col_webcam = st.columns(2)
+            
+            with col_demo:
+                if st.button("Add Demo Camera", type="secondary"):
+                    demo_name = "Demo Camera"
+                    counter = 1
+                    while demo_name in st.session_state.camera_manager.cameras:
+                        demo_name = f"Demo Camera {counter}"
+                        counter += 1
+                    
+                    if st.session_state.camera_manager.add_camera(demo_name, "demo://camera"):
+                        st.success(f"Demo camera '{demo_name}' added successfully!")
+                        st.rerun()
+            
+            with col_webcam:
+                if st.button("Add Webcam", type="secondary"):
+                    webcam_name = "Webcam"
+                    counter = 1
+                    while webcam_name in st.session_state.camera_manager.cameras:
+                        webcam_name = f"Webcam {counter}"
+                        counter += 1
+                    
+                    if st.session_state.camera_manager.add_webcam(webcam_name, 0):
+                        st.success(f"Webcam '{webcam_name}' added successfully!")
+                        st.rerun()
+                    else:
+                        st.error("Failed to connect to webcam. Make sure your camera is connected and not in use by another application.")
             
             col1, col2 = st.columns(2)
             with col1:
